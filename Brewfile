@@ -47,6 +47,7 @@ brew "rumdl"
 brew "shellcheck"
 brew "stow"
 brew "stylua"
+brew "suryanshkushwaha/nudge-notch/nudge-notch", trusted: true
 brew "tealdeer"
 brew "tig"
 brew "tmux"
