@@ -5,10 +5,8 @@
 local prefix = "ctrl+b>"
 local terminal = "com.superlogical.terminal"
 
--- Send literal Ctrl+B to the focused terminal
 rex.bind(prefix .. "ctrl+b", "pane.send_key", { key = "ctrl+b" })
 
--- Panes
 rex.bind(prefix .. "v", "pane.split", { direction = "right" })
 rex.bind(prefix .. "-", "pane.split", { direction = "down" })
 rex.bind(prefix .. "x", "pane.close")
@@ -21,7 +19,28 @@ rex.bind(prefix .. "j", "pane.focus", { direction = "down", wrap = false })
 rex.bind(prefix .. "k", "pane.focus", { direction = "up", wrap = false })
 rex.bind(prefix .. "l", "pane.focus", { direction = "right", wrap = false })
 
--- Tabs
+rex.bind(prefix .. "shift+h", "pane.move", { direction = "left" })
+rex.bind(prefix .. "shift+j", "pane.move", { direction = "down" })
+rex.bind(prefix .. "shift+k", "pane.move", { direction = "up" })
+rex.bind(prefix .. "shift+l", "pane.move", { direction = "right" })
+
+rex.bind(prefix .. "tab", "pane.focus_next")
+rex.bind(prefix .. "shift+tab", "pane.focus_previous")
+
+rex.mode("resize", { exclusive = true })
+rex.bind(prefix .. "r", "client.mode.enter", { name = "resize" })
+
+for direction, vim in pairs({ left = "h", down = "j", up = "k", right = "l" }) do
+  rex.bind("resize/" .. vim, "pane.resize", { direction = direction })
+  rex.bind("resize/" .. direction, "pane.resize", { direction = direction })
+  rex.bind("resize/shift+" .. vim, "pane.resize", { direction = direction, amount = 15 })
+  rex.bind("resize/shift+" .. direction, "pane.resize", { direction = direction, amount = 15 })
+end
+
+rex.bind("resize/=", "pane.balance")
+rex.bind("resize/enter", "client.mode.exit")
+rex.bind("resize/q", "client.mode.exit")
+
 rex.bind(prefix .. "n", "client.tab.new")
 rex.bind(prefix .. "[", "client.tab.previous")
 rex.bind(prefix .. "]", "client.tab.next")
@@ -32,7 +51,6 @@ for i = 1, 9 do
   rex.bind(prefix .. tostring(i), "client.tab.goto", { index = i })
 end
 
--- Sessions
 rex.bind(prefix .. "shift+[", "session.previous")
 rex.bind(prefix .. "shift+]", "session.next")
 rex.bind(prefix .. "shift+n", "session.new")
@@ -40,7 +58,9 @@ rex.bind(prefix .. "shift+w", "session.rename")
 rex.bind(prefix .. "shift+d", "session.close")
 rex.bind(prefix .. "w", "session.switch")
 
--- Sidebar & utilities
+rex.bind(prefix .. "q", "client.window.close")
+rex.bind(prefix .. "d", "client.window.close")
+
 rex.bind(prefix .. "b", "client.sidebar.toggle")
 rex.bind(prefix .. "g", "pane.go_to")
 rex.bind(prefix .. "s", "client.settings")
