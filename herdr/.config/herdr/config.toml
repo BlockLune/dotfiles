@@ -6,6 +6,7 @@ light_name = "one-light"
 dark_name = "dracula"
 
 [keys]
+detach = ["prefix+q", "prefix+d"]
 copy_mode = "prefix+c"
 new_tab = "prefix+n"
 previous_tab = "prefix+["
