@@ -66,23 +66,28 @@ rex.bind(prefix .. "g", "pane.go_to")
 rex.bind(prefix .. "s", "client.settings")
 rex.bind(prefix .. "shift+r", "client.config.reload")
 
--- Seamless Ctrl+h/j/k/l navigation with Vim/Neovim.
--- When Vim/Neovim is active (including inside a :terminal buffer), return false
--- so the key falls through to Vim; Neovim hands focus back to Rex at split edges.
-local function is_vim_name(raw)
+-- Seamless Ctrl+h/j/k/l navigation with Vim/Neovim and Herdr.
+-- When Vim/Neovim or Herdr is active (including inside a :terminal buffer),
+-- return false so the key falls through; inner apps hand focus back to Rex at
+-- their outer edges.
+local function is_passthrough_name(raw)
   if not raw or raw == "" then
     return false
   end
-  local name = raw:match("[^/]+$") or raw
-  name = name:lower():gsub("^g", ""):gsub("diff$", "")
+  local name = (raw:match("[^/]+$") or raw):lower()
+  if name == "herdr" then
+    return true
+  end
+  name = name:gsub("^g", ""):gsub("diff$", "")
   return name == "view" or name:match("^[ln]?vim?x?$") ~= nil
 end
 
-local function is_vim_proc(proc)
-  return proc ~= nil and (is_vim_name(proc.argv0) or is_vim_name(proc.name))
+local function is_passthrough_proc(proc)
+  return proc ~= nil
+    and (is_passthrough_name(proc.argv0) or is_passthrough_name(proc.name))
 end
 
-local function is_vim(block_id)
+local function is_passthrough(block_id)
   if not block_id then
     return false
   end
@@ -90,12 +95,12 @@ local function is_vim(block_id)
   if not proc then
     return false
   end
-  if is_vim_proc(proc.foreground) then
+  if is_passthrough_proc(proc.foreground) then
     return true
   end
   if proc.ancestors then
     for _, ancestor in ipairs(proc.ancestors) do
-      if is_vim_proc(ancestor) then
+      if is_passthrough_proc(ancestor) then
         return true
       end
     end
@@ -103,15 +108,106 @@ local function is_vim(block_id)
   return false
 end
 
+local last_herdr_session_id = nil
+
+local function is_herdr_proc(proc)
+  if not proc then
+    return false
+  end
+  local a = proc.argv0 and (proc.argv0:match("[^/]+$") or proc.argv0):lower()
+  local n = proc.name and (proc.name:match("[^/]+$") or proc.name):lower()
+  return a == "herdr" or n == "herdr"
+end
+
+local function is_herdr(block_id)
+  if not block_id then
+    return false
+  end
+  local proc = rex.block.call(terminal, "process", { block_id = block_id })
+  if not proc then
+    return false
+  end
+  if is_herdr_proc(proc.foreground) then
+    return true
+  end
+  if proc.ancestors then
+    for _, ancestor in ipairs(proc.ancestors) do
+      if is_herdr_proc(ancestor) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function find_herdr_session()
+  local list = rex.call("session.list")
+  for _, s in ipairs((list and list.sessions) or {}) do
+    local attached = rex.call("session.attach", { session_id = s.session_id })
+    local view = attached and attached.view
+    for _, w in ipairs((view and view.windows) or {}) do
+      if w.window_id == view.active_window_id and w.focused_block_id then
+        local proc = rex.call("block.method", {
+          session_id = s.session_id,
+          block_id = w.focused_block_id,
+          method = "process",
+        })
+        if proc and is_herdr_proc(proc.foreground) then
+          return s.session_id
+        end
+        if proc and proc.ancestors then
+          for _, ancestor in ipairs(proc.ancestors) do
+            if is_herdr_proc(ancestor) then
+              return s.session_id
+            end
+          end
+        end
+      end
+    end
+  end
+  return nil
+end
+
 local function navigate(direction)
   return function(ctx)
-    if is_vim(ctx.block_id) then
+    if is_passthrough(ctx.block_id) then
+      if is_herdr(ctx.block_id) then
+        last_herdr_session_id = ctx.session_id
+      end
       return false
     end
     rex.session.focus_direction({ direction = direction, wrap = false })
     return true
   end
 end
+
+-- Called by herdr / Neovim-inside-herdr when navigation hits an outer herdr
+-- edge. Prefers the Rex session that just passed Ctrl+h/j/k/l into herdr,
+-- falling back to scanning active sessions for a focused herdr block.
+rex.action({
+  name = "herdr_edge_focus",
+  title = "Focus Rex Pane From Herdr Edge",
+  args = { direction = "string" },
+  run = function(ctx, args)
+    local sid = last_herdr_session_id or find_herdr_session() or ctx.session_id
+    if not sid then
+      error("no target Rex session for herdr edge focus", 0)
+    end
+    local _, attach_err = rex.call("session.attach", { session_id = sid })
+    if attach_err ~= nil and not tostring(attach_err):find("already attached") then
+      error(attach_err, 0)
+    end
+    local _, err = rex.call("session.focus_direction", {
+      session_id = sid,
+      direction = args.direction,
+      wrap = false,
+    })
+    if err ~= nil then
+      error(err, 0)
+    end
+    return { session_id = sid, direction = args.direction }
+  end,
+})
 
 rex.bind("ctrl+h", navigate("left"))
 rex.bind("ctrl+j", navigate("down"))
