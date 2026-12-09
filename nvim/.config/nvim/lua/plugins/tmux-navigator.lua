@@ -74,32 +74,83 @@ return {
         vim.api.nvim_set_current_win(prev)
       end
 
-      -- At a Neovim split edge: hand off to the enclosing multiplexer.
+      local has_rex_target = (vim.env.REX_BLOCK and vim.env.REX_BLOCK ~= "")
+        or (vim.env.REX_SESSION and vim.env.REX_SESSION ~= "")
+      local in_rex = has_rex_target or vim.env.TERM_PROGRAM == "rex"
+      local rex_bin = in_rex and find_rex() or nil
+
+      local function focus_rex_direct()
+        if not rex_bin then
+          return
+        end
+        vim.system({ rex_bin, "focus", dir }, nil, function(res)
+          if res.code ~= 0 then
+            vim.schedule(function()
+              vim.notify(
+                "rex focus " .. dir .. " failed: " .. (res.stderr or ""),
+                vim.log.levels.WARN
+              )
+            end)
+          end
+        end)
+      end
+
+      -- Inside herdr, inherited REX_BLOCK can be stale if herdr server outlived
+      -- the Rex block that spawned it; invoke Rex's herdr_edge_focus action
+      -- (which remembers the active herdr session), falling back to `rex focus`.
+      local function focus_rex_from_herdr()
+        if not rex_bin then
+          return
+        end
+        vim.system(
+          {
+            "env",
+            "-u",
+            "REX_BLOCK",
+            "-u",
+            "REX_SESSION",
+            rex_bin,
+            "do",
+            "herdr_edge_focus",
+            "direction=" .. dir,
+          },
+          nil,
+          function(res)
+            if res.code ~= 0 and has_rex_target then
+              focus_rex_direct()
+            end
+          end
+        )
+      end
+
+      -- At a Neovim split edge: hand off to the innermost enclosing multiplexer.
+      -- Herdr can run inside Rex (never vice versa), so check Herdr first and
+      -- fall through to Rex when Herdr itself is at an edge.
       if vim.env.TMUX and vim.env.TMUX ~= "" then
         pcall(vim.cmd, tmux_cmd[dir])
-      elseif
-        (vim.env.REX_BLOCK and vim.env.REX_BLOCK ~= "")
-        or (vim.env.REX_SESSION and vim.env.REX_SESSION ~= "")
-      then
-        local rex = find_rex()
-        if rex then
-          vim.system({ rex, "focus", dir }, nil, function(res)
-            if res.code ~= 0 then
-              vim.schedule(function()
-                vim.notify(
-                  "rex focus " .. dir .. " failed: " .. (res.stderr or ""),
-                  vim.log.levels.WARN
-                )
-              end)
-            end
-          end)
-        end
       elseif vim.env.HERDR_PANE_ID and vim.env.HERDR_PANE_ID ~= "" then
         local herdr = vim.env.HERDR_BIN_PATH
         if not herdr or herdr == "" then
           herdr = "herdr"
         end
-        vim.system({ herdr, "pane", "focus", "--direction", dir, "--current" })
+        vim.system(
+          { herdr, "pane", "focus", "--direction", dir, "--current" },
+          { text = true },
+          vim.schedule_wrap(function(res)
+            local ok, decoded = pcall(vim.json.decode, res.stdout or "")
+            local changed = ok
+              and type(decoded) == "table"
+              and decoded.result
+              and decoded.result.focus
+              and decoded.result.focus.changed
+            if changed then
+              return
+            end
+            focus_rex_from_herdr()
+          end)
+        )
+      elseif has_rex_target then
+        focus_rex_direct()
       end
     end
 
