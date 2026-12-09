@@ -19,26 +19,26 @@ next_agent = "prefix+)"
 [[keys.command]]
 key = "ctrl+h"
 type = "plugin_action"
-command = "vim-herdr-navigation.left"
-description = "navigate left (vim/herdr)"
+command = "rex-vim-navigation.left"
+description = "navigate left (vim/herdr/rex)"
 
 [[keys.command]]
 key = "ctrl+j"
 type = "plugin_action"
-command = "vim-herdr-navigation.down"
-description = "navigate down (vim/herdr)"
+command = "rex-vim-navigation.down"
+description = "navigate down (vim/herdr/rex)"
 
 [[keys.command]]
 key = "ctrl+k"
 type = "plugin_action"
-command = "vim-herdr-navigation.up"
-description = "navigate up (vim/herdr)"
+command = "rex-vim-navigation.up"
+description = "navigate up (vim/herdr/rex)"
 
 [[keys.command]]
 key = "ctrl+l"
 type = "plugin_action"
-command = "vim-herdr-navigation.right"
-description = "navigate right (vim/herdr)"
+command = "rex-vim-navigation.right"
+description = "navigate right (vim/herdr/rex)"
 
 [experimental]
 kitty_graphics = true
